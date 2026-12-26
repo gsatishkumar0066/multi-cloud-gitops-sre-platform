@@ -63,3 +63,7 @@ resource "aws_route_table_association" "private" {
 }
 output "vpc_id" { value = aws_vpc.this.id }
 output "private_subnets" { value = aws_subnet.private[*].id }
+# Remove all rules from the implicit VPC default security group.
+resource "aws_default_security_group" "restricted" {
+  vpc_id = aws_vpc.this.id
+}

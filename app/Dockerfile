@@ -4,7 +4,7 @@ COPY app/server.py .
 RUN python -m compileall -b server.py
 
 FROM python:3.12-alpine AS runtime
-RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app
+RUN apk upgrade --no-cache && addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app
 WORKDIR /app
 COPY --from=build /build/server.pyc /app/server.pyc
 ENV PORT=8080 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1

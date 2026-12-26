@@ -24,7 +24,7 @@ jobs:
           curl -fsS http://localhost:8080/readyz
           curl -fsS http://localhost:8080/
           curl -fsS http://localhost:8080/metrics | grep http_requests_total
-      - uses: aquasecurity/trivy-action@0.33.1
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: gitops-demo:ci
           severity: HIGH,CRITICAL

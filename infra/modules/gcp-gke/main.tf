@@ -31,6 +31,18 @@ resource "google_container_cluster" "this" {
   initial_node_count       = 1
   deletion_protection      = var.protect
   networking_mode          = "VPC_NATIVE"
+  enable_intranode_visibility = true
+  resource_labels = { project = "gitops-sre" }
+  master_auth {
+    client_certificate_config { issue_client_certificate = false }
+  }
+  network_policy {
+    enabled  = true
+    provider = "CALICO"
+  }
+  addons_config {
+    network_policy_config { disabled = false }
+  }
   release_channel { channel = "REGULAR" }
   ip_allocation_policy {
     cluster_secondary_range_name  = "pods"
