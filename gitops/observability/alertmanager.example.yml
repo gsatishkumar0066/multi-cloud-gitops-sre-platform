@@ -1,0 +1,17 @@
+route:
+  receiver: slack
+  group_by: [alertname, service]
+  group_wait: 30s
+  routes:
+    - matchers: ['severity="page"']
+      receiver: pagerduty
+receivers:
+  - name: slack
+    slack_configs:
+      - api_url_file: /etc/alertmanager/secrets/alert-routing/slack-webhook
+        channel: "#sre-alerts"
+        send_resolved: true
+  - name: pagerduty
+    pagerduty_configs:
+      - routing_key_file: /etc/alertmanager/secrets/alert-routing/pagerduty-key
+        send_resolved: true

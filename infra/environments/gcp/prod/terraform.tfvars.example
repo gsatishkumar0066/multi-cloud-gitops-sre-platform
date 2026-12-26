@@ -1,0 +1,4 @@
+project = "REPLACE-project-id"
+region = "asia-south1"
+node_locations = ["asia-south1-a", "asia-south1-b", "asia-south1-c"]
+admin_cidr = "203.0.113.10/32" # replace

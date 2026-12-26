@@ -1,0 +1,75 @@
+name: Validate platform (no cloud credentials)
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s app/tests -v
+      - run: docker build -f app/Dockerfile -t gitops-demo:ci .
+      - name: Container smoke test
+        run: |
+          docker run -d --name demo -p 127.0.0.1:8080:8080 gitops-demo:ci
+          trap 'docker rm -f demo' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://localhost:8080/healthz
+          curl -fsS http://localhost:8080/readyz
+          curl -fsS http://localhost:8080/
+          curl -fsS http://localhost:8080/metrics | grep http_requests_total
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: gitops-demo:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+  terraform:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [environments/aws/dev, environments/aws/prod, environments/gcp/dev, environments/gcp/prod, bootstrap/aws, bootstrap/gcp]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - run: terraform -chdir=infra/${{ matrix.root }} init -backend=false -input=false
+      - run: terraform -chdir=infra/${{ matrix.root }} validate
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.2
+      - run: python scripts/validate.py
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.32.2
+      - run: |
+          for p in gitops/overlays/* gitops/observability; do kubectl kustomize "$p" >/dev/null || exit 1; done
+      - name: Validate Prometheus rules
+        run: |
+          python -c 'import yaml; d=yaml.safe_load(open("gitops/base/slo.yaml")); yaml.safe_dump({"groups":d["spec"]["groups"]},open("/tmp/rules.yml","w"))'
+          docker run --rm --entrypoint /bin/promtool -v /tmp/rules.yml:/rules.yml:ro prom/prometheus:v3.2.1 check rules /rules.yml
+      - run: for f in scripts/*.sh; do bash -n "$f" || exit 1; done
+  iac-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkov report (review findings before enabling cloud)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra
+          framework: terraform
+          soft_fail: true
+          output_format: cli

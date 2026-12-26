@@ -1,0 +1,82 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gitops-slo
+  labels:
+    release: monitoring
+spec:
+  groups:
+  - name: gitops.slo
+    rules:
+    - record: gitops:availability_error_ratio:5m
+      expr: ((sum(rate(http_requests_total{job="gitops-demo",status=~"5.."}[5m])))
+        or vector(0)) / sum(rate(http_requests_total{job="gitops-demo"}[5m]))
+    - record: gitops:latency_error_ratio:5m
+      expr: 1 - sum(rate(http_request_duration_seconds_bucket{job="gitops-demo",le="0.3"}[5m]))
+        / sum(rate(http_requests_total{job="gitops-demo"}[5m]))
+    - record: gitops:availability_error_ratio:30m
+      expr: ((sum(rate(http_requests_total{job="gitops-demo",status=~"5.."}[30m])))
+        or vector(0)) / sum(rate(http_requests_total{job="gitops-demo"}[30m]))
+    - record: gitops:latency_error_ratio:30m
+      expr: 1 - sum(rate(http_request_duration_seconds_bucket{job="gitops-demo",le="0.3"}[30m]))
+        / sum(rate(http_requests_total{job="gitops-demo"}[30m]))
+    - record: gitops:availability_error_ratio:1h
+      expr: ((sum(rate(http_requests_total{job="gitops-demo",status=~"5.."}[1h])))
+        or vector(0)) / sum(rate(http_requests_total{job="gitops-demo"}[1h]))
+    - record: gitops:latency_error_ratio:1h
+      expr: 1 - sum(rate(http_request_duration_seconds_bucket{job="gitops-demo",le="0.3"}[1h]))
+        / sum(rate(http_requests_total{job="gitops-demo"}[1h]))
+    - record: gitops:availability_error_ratio:6h
+      expr: ((sum(rate(http_requests_total{job="gitops-demo",status=~"5.."}[6h])))
+        or vector(0)) / sum(rate(http_requests_total{job="gitops-demo"}[6h]))
+    - record: gitops:latency_error_ratio:6h
+      expr: 1 - sum(rate(http_request_duration_seconds_bucket{job="gitops-demo",le="0.3"}[6h]))
+        / sum(rate(http_requests_total{job="gitops-demo"}[6h]))
+    - alert: GitOpsAvailabilityFastBurn
+      expr: gitops:availability_error_ratio:1h > 0.0144 and gitops:availability_error_ratio:5m
+        > 0.0144
+      for: 2m
+      labels:
+        severity: page
+        service: gitops-demo
+      annotations:
+        summary: Availability error budget burning 14.4x
+        runbook_url: https://github.com/gsatishkumar0066/multi-cloud-gitops-sre-platform/blob/main/docs/runbooks.md
+    - alert: GitOpsAvailabilitySlowBurn
+      expr: gitops:availability_error_ratio:6h > 0.006 and gitops:availability_error_ratio:30m
+        > 0.006
+      for: 2m
+      labels:
+        severity: ticket
+        service: gitops-demo
+      annotations:
+        summary: Availability error budget burning 6x
+        runbook_url: https://github.com/gsatishkumar0066/multi-cloud-gitops-sre-platform/blob/main/docs/runbooks.md
+    - alert: GitOpsLatencyFastBurn
+      expr: gitops:latency_error_ratio:1h > 0.72 and gitops:latency_error_ratio:5m
+        > 0.72
+      for: 2m
+      labels:
+        severity: page
+        service: gitops-demo
+      annotations:
+        summary: Latency error budget burning 14.4x
+        runbook_url: https://github.com/gsatishkumar0066/multi-cloud-gitops-sre-platform/blob/main/docs/runbooks.md
+    - alert: GitOpsLatencySlowBurn
+      expr: gitops:latency_error_ratio:6h > 0.3 and gitops:latency_error_ratio:30m
+        > 0.3
+      for: 2m
+      labels:
+        severity: ticket
+        service: gitops-demo
+      annotations:
+        summary: Latency error budget burning 6x
+        runbook_url: https://github.com/gsatishkumar0066/multi-cloud-gitops-sre-platform/blob/main/docs/runbooks.md
+    - alert: GitOpsMetricsMissing
+      expr: absent(up{job="gitops-demo"}) or sum(up{job="gitops-demo"}) == 0
+      for: 5m
+      labels:
+        severity: page
+        service: gitops-demo
+      annotations:
+        summary: Application scrape targets missing or down

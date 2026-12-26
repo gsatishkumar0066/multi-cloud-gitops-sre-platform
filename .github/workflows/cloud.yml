@@ -1,0 +1,61 @@
+name: Opt-in Terraform plan and apply
+on:
+  pull_request:
+    paths: ["infra/**", ".github/workflows/cloud.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/cloud.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plan-or-apply:
+    # Repository defaults to disabled. Never run for fork PRs.
+    if: vars.CLOUD_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud: [aws, gcp]
+        stage: [dev, prod]
+    environment: ${{ format('{0}-{1}-{2}', matrix.cloud, matrix.stage, github.event_name == 'pull_request' && 'plan' || 'apply') }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: terraform-${{ matrix.cloud }}-${{ matrix.stage }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - if: matrix.cloud == 'aws'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - if: matrix.cloud == 'gcp'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Initialize, validate and plan
+        working-directory: infra/environments/${{ matrix.cloud }}/${{ matrix.stage }}
+        env:
+          BACKEND_CONFIG: ${{ secrets.TF_BACKEND_HCL }}
+          INPUT_VARS: ${{ secrets.TF_VARS_HCL }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKEND_CONFIG" && test -n "$INPUT_VARS"
+          umask 077
+          trap 'rm -f backend.hcl terraform.tfvars reviewed.tfplan' EXIT
+          printf '%s\n' "$BACKEND_CONFIG" >backend.hcl
+          printf '%s\n' "$INPUT_VARS" >terraform.tfvars
+          terraform init -input=false -backend-config=backend.hcl
+          terraform validate
+          terraform plan -input=false -out=reviewed.tfplan
+          # Only apply from main; GitHub Environment approval is mandatory in setup.
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF" == refs/heads/main ]]; then
+            terraform apply -input=false reviewed.tfplan
+          fi

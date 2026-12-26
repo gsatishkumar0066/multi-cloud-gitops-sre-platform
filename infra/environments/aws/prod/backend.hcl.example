@@ -1,0 +1,6 @@
+bucket = "REPLACE-state-bucket"
+key = "prod/aws.tfstate"
+region = "ap-south-1"
+encrypt = true
+use_lockfile = true
+# dynamodb_table = "REPLACE-legacy-locks" # migration only

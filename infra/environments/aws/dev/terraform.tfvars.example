@@ -1,0 +1,5 @@
+region = "ap-south-1"
+azs = ["ap-south-1a", "ap-south-1b"]
+admin_cidrs = ["203.0.113.10/32"] # replace documentation address
+admin_role_arn = "arn:aws:iam::123456789012:role/REPLACE"
+kubernetes_version = "REPLACE-supported-version"
